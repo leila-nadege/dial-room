@@ -38,7 +38,8 @@
   const cdn = /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/livekit-client@[^"]+"><\/script>/;
   if (!cdn.test(page)) { check('index.html loads livekit-client from the pinned CDN URL', false); return; }
   const frame = document.getElementById('room');
-  frame.srcdoc = page.replace(cdn, '<script>window.__testPass = ' + JSON.stringify(pass) + ';<\/script><script src="stand-in-room.js"><\/script>');
+  const standIn = '<script src="stand-in-room.js?v=' + Date.now() + '"><\/script>';   // never a cached copy
+  frame.srcdoc = page.replace(cdn, '<script>window.__testPass = ' + JSON.stringify(pass) + ';<\/script>' + standIn);
   await new Promise(r => frame.onload = r);
   await wait(500);
 
@@ -151,6 +152,30 @@
     const audioBeforeReacts = d.querySelectorAll('audio').length;
     const fxOf = (id) => [...d.querySelectorAll('#tiles .tile')].find(t => t.dataset.id === id)?.querySelector('canvas.fx');
     check('there are five reaction buttons', d.querySelectorAll('#reactRow [data-react]').length === 5);
+
+    // the pop-out's own mute button: first in the row, only in the pop-out, the same mic as the main button
+    const pm = d.getElementById('popMuteBtn'), seen = (el) => el.getClientRects().length > 0;
+    check('the main page has no second mute button', !seen(pm));
+    d.getElementById('app').classList.add('compact');
+    check('in the pop-out, a mute button comes first, before the emojis', seen(pm) && d.querySelector('#reactRow button') === pm);
+    pm.click(); await wait(100);
+    check('it mutes me: the room is told and the button says so', R.local.attrs.mic === 'muted' && pm.classList.contains('muted') && pm.textContent.includes('🔇'));
+    check('the main mute button agrees', d.getElementById('micBtn').textContent.includes('Unmute'));
+    pm.click(); await wait(100);
+    check('clicking again unmutes me', R.local.attrs.mic === '' && !pm.classList.contains('muted') && pm.textContent.includes('🎙'));
+    d.getElementById('micBtn').click(); await wait(100);
+    check('muting from the main button shows on the pop-out button too', pm.classList.contains('muted'));
+    d.getElementById('micBtn').click(); await wait(100);
+    check('a click leaves the button without keyboard focus', d.activeElement !== pm);
+    const voice = R.local.pubs.find(p => p.trackName === 'voice');
+    check('on the floor and unmuted, my floor mic is open', voice && voice.muted === false);
+    d.getElementById('toggle').click(); await wait(100);
+    check('on a call, my floor mic is off', voice.muted === true);
+    pm.click(); await wait(100); pm.click(); await wait(100);
+    check('clicking the pop-out mute twice on a call never opens the floor mic', voice.muted === true && R.local.attrs.mic === '');
+    d.getElementById('toggle').click(); await wait(100);
+    check('back on the floor, unmuted, the floor mic opens again', voice.muted === false);
+    d.getElementById('app').classList.remove('compact');
     R.local.sent.length = 0;
     q('#reactRow [data-react=confetti]').click(); await wait(50);
     check('Celebrate tells the room, with only the reaction in the message', R.local.sent.length === 1 && JSON.stringify(R.local.sent[0].msg) === '{"t":"react","k":"confetti"}', R.local.sent.map(x => x.msg));
@@ -206,7 +231,7 @@
     const fresh = async (setup) => {
       const f = document.createElement('iframe'); f.style.cssText = 'width:460px;height:260px';
       document.body.appendChild(f);
-      f.srcdoc = page.replace(cdn, '<script>' + setup + '<\/script><script src="stand-in-room.js"><\/script>');
+      f.srcdoc = page.replace(cdn, '<script>' + setup + '<\/script>' + standIn);
       await new Promise(r => f.onload = r); await wait(400);
       return f;
     };
