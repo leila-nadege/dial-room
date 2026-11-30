@@ -59,7 +59,7 @@
         async publishTrack(t, o) {
           if (this.failNextPublish) { const e = this.failNextPublish; this.failNextPublish = null; throw e; }
           const track = { mediaStreamTrack: t, stopped: false, stop() { this.stopped = true; t.stop && t.stop(); } };
-          const pub = { trackName: o.name, source: o.source, opts: o, track, async mute() {}, async unmute() {} };
+          const pub = { trackName: o.name, source: o.source, opts: o, track, muted: false, async mute() { this.muted = true; }, async unmute() { this.muted = false; } };
           this.pubs.push(pub); this.publishCount = (this.publishCount || 0) + 1;
           // like livekit-client: an ended screen share is unpublished by the library itself
           if (o.source === Track.Source.ScreenShare) t.addEventListener('ended', () => { track.stopped = true; this.unpublishTrack(track); });

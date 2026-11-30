@@ -91,6 +91,10 @@
   #reactRow svg { width:14px; height:15px; }
   .tile canvas.fx { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
   #app.compact #reactRow .lbl { display:none; }
+  /* the pop-out hides the main controls, so it gets its own mute button, first in the row */
+  #reactRow #popMuteBtn { display:none; }
+  #app.compact #reactRow #popMuteBtn { display:inline-flex; }
+  #popMuteBtn.muted { background:#3a1f22; outline:1px solid var(--red); }
 </style>
 </head>
 <body>
@@ -111,6 +115,7 @@
     <div class="status" id="ctrlRow"><button class="small" id="micBtn">Mute mic <kbd>M</kbd></button> <button class="small" id="camBtn">Camera off <kbd>V</kbd></button> <button class="small" id="popBtn">Pop out</button> <button class="small" id="screenBtn" title="Show a tab or window to the room. Picture only, no sound.">🖥 Show my screen</button></div>
     <div class="status hidden" id="screenStatus"></div>
     <div class="status" id="reactRow">
+      <button class="small" id="popMuteBtn" title="Mute your mic (M)" aria-label="Mute your mic">🎙️<span class="lbl"> Mute</span></button>
       <button class="small" data-react="confetti" title="Celebrate: confetti on your tile, for everyone">🎉<span class="lbl"> Celebrate</span></button>
       <button class="small" data-react="fire" title="On fire: flames rise up your tile, for everyone">🔥<span class="lbl"> On fire</span></button>
       <button class="small" data-react="thumbs" title="Nice one: thumbs up on your tile, for everyone">👍<span class="lbl"> Nice one</span></button>
@@ -500,10 +505,21 @@
     render();
   }
 
+  // both mute buttons (main and pop-out) drawn from micMuted as it is now, after any await, so two quick clicks can
+  // never leave a label saying the opposite of the mic
+  function paintMic() {
+    $('micBtn').innerHTML = micMuted ? '🔇 Unmute mic <kbd>M</kbd>' : 'Mute mic <kbd>M</kbd>';
+    const pm = $('popMuteBtn');
+    pm.innerHTML = micMuted ? '🔇<span class="lbl"> Unmute</span>' : '🎙️<span class="lbl"> Mute</span>';
+    pm.classList.toggle('muted', micMuted);
+    pm.title = micMuted ? 'You are muted. Unmute your mic (M)' : 'Mute your mic (M)';
+    pm.setAttribute('aria-label', micMuted ? 'Unmute your mic' : 'Mute your mic');
+  }
+
   async function setMic(muted) {
     micMuted = muted;
     if (state === 'floor' && !whisperOn) { muted ? await voicePub?.mute() : await voicePub?.unmute(); }
-    $('micBtn').innerHTML = muted ? '🔇 Unmute mic <kbd>M</kbd>' : 'Mute mic <kbd>M</kbd>';
+    paintMic();
     try { await pushAttrs(); } catch (e) {}
     render();
   }
@@ -737,6 +753,8 @@
 
   $('toggle').onclick = () => setState(state === 'floor' ? 'call' : 'floor');
   $('micBtn').onclick = () => setMic(!micMuted);
+  // focus dropped after a click, so a stray Space or Enter in the always-on-top pop-out cannot toggle the mic
+  $('popMuteBtn').onclick = (e) => { e.currentTarget.blur(); setMic(!micMuted); };
   $('camBtn').onclick = () => setCam(!camOff);
   $('shareBtn').onclick = shareTab;
   $('screenBtn').onclick = () => showScreen(!screenPub).catch(roomError('Screen share'));
